@@ -9,6 +9,20 @@ import picocli.CommandLine.Command;
 
 import java.nio.file.Path;
 
+/**
+ * PicoCLI options for the Image plugin. Main adds this class as a mixin to
+ * {@link DisarmCLI} only when an input file is detected as an image. Each option
+ * that is set overrides the matching value in this plugin's {@link ImageConfig}.
+ * <p>
+ * Covers watermarking (logo path, size limit, maximum dimensions, transparency,
+ * corner position, keeping a disarmed copy of the logo), image dimension limits
+ * and fixed-value scaling, the output format, file size ceilings per format
+ * (PNG, JPEG, WebP), and a benchmark-only no-save mode.
+ * <p>
+ * Numeric options apply only when greater than {@code 0}, and boolean options
+ * only when passed, so options that aren't given leave the config defaults unchanged.
+ * @since 0.2
+ */
 @Command(name = "image", description = "Image Processing Plugin.")
 public class ImageCLI implements Runnable {
     private static final Logger logger = LogManager.getLogger(ImageCLI.class);
@@ -17,12 +31,24 @@ public class ImageCLI implements Runnable {
     private final PluginRegistry registry;
     private final ImageContext context;
 
+    /**
+     * Creates the Image CLI with a fresh {@link ImageConfig} and registers that
+     * config under the {@code "image"} file type, so the registry holds a default
+     * config before any options are applied.
+     * @param registry the plugin registry to register the config with
+     * @param context the runtime context shared with the Image plugin
+     * @since 0.2
+     */
     public ImageCLI (PluginRegistry registry, ImageContext context) {
         this.registry = registry;
         this.context = context;
         registry.updateConfig("image", config);
     }
 
+    /**
+     * The parent {@link DisarmCLI} command, injected by PicoCLI.
+     * @since 0.2
+     */
     @CommandLine.ParentCommand
     DisarmCLI inputPath;
 
@@ -138,6 +164,20 @@ public class ImageCLI implements Runnable {
                     image dummy""")
     private boolean imageDummyDebugTriggered;
 
+    /**
+     * Applies the parsed options to this plugin's {@link ImageConfig}, then
+     * re-registers that config under the {@code "image"} file type.
+     * Options that weren't passed (numeric values of {@code 0} or less, booleans
+     * left {@code false}, {@code null} strings) are skipped.
+     * <p>
+     * Maximum image dimensions are applied before {@code -fvs}, so a fixed scaling
+     * value is checked against the new limits rather than the defaults.
+     * @throws IllegalArgumentException if a config setter rejects a value, for
+     *         example an unsupported output format, an unknown logo position,
+     *         a transparency outside {@code 0.0}–{@code 1.0}, or a fixed scaling
+     *         value that exceeds the maximum image dimensions
+     * @since 0.2
+     */
     @Override
     public void run() {
         if (logoSizeLimit > 0) {
