@@ -14,26 +14,48 @@ import org.opencv.imgproc.Imgproc;
 import java.nio.file.Path;
 import java.util.*;
 
+/**
+ * Re-encodes images with OpenCV. Decoding and re-encoding the pixels drops all metadata (EXIF, ICC
+ * profiles, comments) and anything appended to the file. On the way the image is scaled down to the
+ * configured maximum dimensions (or to a fixed size with {@code -fvs}), optionally watermarked with a
+ * logo in one of the four corners, and saved to the output directory in its own format or the
+ * configured output format.
+ * <p>
+ * Images and logos are held as OpenCV {@link Mat}s in the shared {@link ImageContext}.
+ * @since 0.2
+ */
 public class ImageProcessor implements MediaProcessor<ImageConfig> {
     private final ImageConfig config;
     private final ImageContext context;
     private final GlobalConfig globalConfig;
     private static final Logger logger = LogManager.getLogger(ImageProcessor.class);
 
+    /**
+     * Creates a processor bound to the given config, context and global config.
+     * @param config the Image plugin's config, supplying scaling, watermark and output settings
+     * @param context the per-file context used to hold the image, logo, logo position and output titles
+     * @param globalConfig the global config, supplying the output path and title mode
+     * @since 0.2
+     */
     public ImageProcessor (ImageConfig config, ImageContext context, GlobalConfig globalConfig) {
         this.config = config;
         this.context = context;
         this.globalConfig = globalConfig;
     }
 
+    /**
+     * Checks whether this processor was given a config and a context.
+     * @return {@code true} if both are non-{@code null}
+     * @since 0.2
+     */
     public boolean checkMeta() {
         return this.config != null && this.context != null;
     }
 
     /**
-     * Scales logo from state.getLogo() to specified maximum width and height parameters.
-     * NOTE! Maximum logo width and height can be altered using
-     * BuilderConfig.setLogoMaxWidth() and BuilderConfig.setLogoMaxHeight().
+     * Prepares the logo stored in the context for watermarking. Resizes it to exactly the configured
+     * logo width and height, applies the configured transparency, and stores the result back in the
+     * context. If {@code -kl} is set, the prepared logo is also saved to the output directory.
      * @since 0.1
      */
     public void scaleLogo() {
@@ -84,6 +106,13 @@ public class ImageProcessor implements MediaProcessor<ImageConfig> {
         }
     }
 
+    /**
+     * Writes an image to the output directory under the image title stored in the context. When an
+     * output format is configured, the title's extension is replaced with that format first, and the
+     * new title is stored back in the context. Nothing is written in no-save mode ({@code -dsi}).
+     * @param destination the image to write
+     * @since 0.2
+     */
     public void saveImage(Mat destination) {
         if (!config.getDontSaveImage()) {
             if (Objects.equals(config.getImageDefaultOutputTo(), "default")) {
@@ -97,10 +126,12 @@ public class ImageProcessor implements MediaProcessor<ImageConfig> {
     }
 
     /**
-     * Scales given image Mat object to any specified dimensions.
-     * @param source OpenCV's image object.
-     * @param x Required width to scale to.
-     * @param y Required height to scale to.
+     * Shrinks an image to fit a fixed size ({@code -fvs}), then saves it and stores it in the context.
+     * Each dimension larger than the target is reduced to the target, without keeping the aspect ratio;
+     * smaller images are left at their original size.
+     * @param source the image to scale
+     * @param x the target width, in pixels
+     * @param y the target height, in pixels
      * @since 0.1
      */
     private void scaleImageToFixedValue(Mat source, int x, int y) {
@@ -150,8 +181,11 @@ public class ImageProcessor implements MediaProcessor<ImageConfig> {
     }
 
     /**
-     * Low level method - applies any given logo to any given image, preserves the alpha channels.
-     * Utilises state.getImgX() and state.getImgY() for coordinates.
+     * Blends the logo stored in the context onto the image at the logo position stored in the context,
+     * using the logo's alpha channel. Logos without an alpha channel are applied fully opaque. The image's
+     * own alpha channel is preserved, and a logo that extends past the image edge is clipped. The result
+     * is saved and stored back in the context.
+     * @throws ImageProcessingException if the image or the logo is empty
      * @since 0.1
      */
     private void applyWatermark() {
@@ -362,6 +396,13 @@ public class ImageProcessor implements MediaProcessor<ImageConfig> {
         positionList.get(rand).run();
     }
 
+    /**
+     * Applies the watermark at the given position: one of the four corners, or a random corner.
+     * An unrecognised position is ignored and no watermark is applied.
+     * @param position {@code "top-left"}, {@code "top-right"}, {@code "bottom-left"},
+     *        {@code "bottom-right"} or {@code "random"}
+     * @since 0.2
+     */
     private void watermarkPositionHandler(String position) {
         switch (position) {
             case "random" -> applyWatermarkAtRandomPosition();
@@ -372,6 +413,17 @@ public class ImageProcessor implements MediaProcessor<ImageConfig> {
         }
     }
 
+    /**
+     * Disarms one image. Reads it with OpenCV, generates an output title, scales it (to the fixed size
+     * if {@code -fvs} is set, otherwise to fit the maximum dimensions) and saves it. If a logo path is
+     * configured, the logo is validated, read, scaled, made transparent and applied at the configured
+     * position, and the watermarked image is saved over the first result.
+     * @param osTargetPath path to the input image
+     * @throws ImageProcessingException if no config and context are bound, the logo fails validation,
+     *         or the input's MIME type can't be detected
+     * @throws IllegalArgumentException if OpenCV can't decode the input (the decoded image is empty)
+     * @since 0.2
+     */
     @Override
     public void process(Path osTargetPath) {
         if (!checkMeta()) {
@@ -417,6 +469,11 @@ public class ImageProcessor implements MediaProcessor<ImageConfig> {
         }
     }
 
+    /**
+     * Returns the context holding this processor's per-file state.
+     * @return this processor's {@link ImageContext}
+     * @since 0.2
+     */
     @Override
     public MediaContext getContext() {
         return context;
