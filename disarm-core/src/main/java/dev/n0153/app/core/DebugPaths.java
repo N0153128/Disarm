@@ -3,6 +3,12 @@ package dev.n0153.app.core;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
+/**
+ * Paths to the sample files and output folders under {@code resources/}, used by the tests.
+ * All paths are relative to the working directory, so they only resolve when it is the
+ * project root. Not used by the application itself.
+ * @since 0.2
+ */
 public class DebugPaths {
     public static final Path imageOutputPath = Paths.get("resources/test-img/output/");
     public static final Path logoOutputPath = Paths.get("resources/test-img/output/logo/");
