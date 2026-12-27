@@ -13,6 +13,23 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 
+/**
+ * PicoCLI options for the Text plugin. Main adds this class as a mixin to
+ * {@link DisarmCLI} only when an input file is detected as text. Each option
+ * that is set overrides or extends the matching value in this plugin's {@link TextConfig}.
+ * <p>
+ * Covers the output encoding and format, Unicode normalization form, the characters
+ * and URL schemes to strip (control character ranges, zero-length characters, URL
+ * schemes), a script-stripping exemption for a single format, file size limits
+ * (overall and per format: TXT, LOG, JSON), and a benchmark-only no-save mode.
+ * <p>
+ * {@code -ccr}, {@code -us} and {@code -zlc} add to the values already in the config
+ * rather than replacing them, so the default stripping rules always stay in place.
+ * <p>
+ * Numeric options apply only when greater than {@code 0}, and boolean options
+ * only when passed, so options that aren't given leave the config defaults unchanged.
+ * @since 0.2
+ */
 @Command(name = "text", description = "Text Processing Plugin.")
 public class TextCLI  implements Runnable {
     private static final Logger logger = LogManager.getLogger(TextCLI.class);
@@ -20,11 +37,22 @@ public class TextCLI  implements Runnable {
     private final TextConfig config = new TextConfig();
     private final PluginRegistry registry;
 
+    /**
+     * Creates the Text CLI with a fresh {@link TextConfig} and registers that
+     * config under the {@code "text"} file type, so the registry holds a default
+     * config before any options are applied.
+     * @param registry the plugin registry that holds the Text plugin's config
+     * @since 0.2
+     */
     public TextCLI(PluginRegistry registry) {
         this.registry = registry;
         registry.updateConfig("text", config);
     }
 
+    /**
+     * The parent {@link DisarmCLI} command, injected by PicoCLI.
+     * @since 0.2
+     */
     @CommandLine.ParentCommand
     DisarmCLI inputPath;
 
@@ -124,6 +152,25 @@ public class TextCLI  implements Runnable {
                     text dummy""")
     private boolean textDummyDebugTriggered;
 
+    /**
+     * Applies the parsed options to this plugin's {@link TextConfig}, then
+     * re-registers that config under the {@code "text"} file type.
+     * Options that weren't passed (numeric values of {@code 0} or less, booleans
+     * left {@code false}, {@code null} strings) are skipped.
+     * <p>
+     * Unrecognized {@code -oe} and {@code -nf} values are ignored without an error and
+     * leave the current setting unchanged. Both are case-sensitive.
+     * <p>
+     * {@code -us} and {@code -zlc} values must contain a comma, so a single value needs
+     * a trailing one (e.g. {@code -us mocha:,}).
+     * @throws IllegalArgumentException if {@code -ccr} has no colon, {@code -us} or
+     *         {@code -zlc} has no comma, a character code isn't a valid number, or a
+     *         config setter rejects a value, for example an unsupported output format
+     *         or a control character range outside {@code 0x0000}–{@code 0xFFFF}
+     * @throws ArrayIndexOutOfBoundsException if a {@code -ccr} value is missing its
+     *         range end (e.g. {@code 0x0000:})
+     * @since 0.2
+     */
     @Override
     public void run() {
         if (textSize > 0) {
