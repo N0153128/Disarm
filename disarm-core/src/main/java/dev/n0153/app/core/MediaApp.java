@@ -12,6 +12,23 @@ import java.nio.file.*;
 import java.time.Duration;
 import java.time.Instant;
 
+/**
+ * Runs the disarming process for one input path. For each file it detects the type, finds the
+ * matching plugin and config in the {@link PluginRegistry}, runs the checks in
+ * {@link GlobalValidator} and then the plugin's own, and hands the file to the plugin's
+ * {@link MediaProcessor}. Afterwards it deletes or moves the original, deletes the result and
+ * writes a report, as set in {@link GlobalConfig}.
+ * <p>
+ * If processing fails with a {@link DisarmException}, the file is skipped when the matching skip
+ * setting is on; otherwise the exception is rethrown. Other exceptions always end the run.
+ * <p>
+ * In watchdog mode, it watches a folder and disarms each new file created in it, until the
+ * program is stopped.
+ * <p>
+ * Create a new instance for every input path: the {@link ProcessingContext} is released at the
+ * end of {@link #fileDisarm(Path)}, so an instance can't be reused.
+ * @since 0.2
+ */
 public class MediaApp {
     private final PluginRegistry registry;
     private static final Logger logger = LogManager.getLogger(MediaApp.class);
