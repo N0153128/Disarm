@@ -11,8 +11,21 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Root PicoCLI command for Disarm. Holds the list of input paths and the global options:
+ * output path, handling of the original file, skipping of failed or unsupported files, reports,
+ * logging, output naming, text detection thresholds, watchdog mode and benchmarking. Each
+ * option that is set overrides the matching value in the shared {@link GlobalConfig}.
+ * <p>
+ * {@link Main} adds the CLI of every loaded plugin to this command as a mixin, so the options of
+ * all plugins are available whatever the input file types are. The plugin that processes a file
+ * is always chosen from the file's detected type and can't be set by the user.
+ * <p>
+ * Numeric options apply only when greater than {@code 0}, and boolean options
+ * only when passed, so options that aren't given leave the config defaults unchanged.
+ * @since 0.2
+ */
 @Command(name = "disarm", description = "Sanitize media files", mixinStandardHelpOptions = true, version = "disarm v0.1")
-
 public class DisarmCLI implements Runnable{
     private static final Logger logger = LogManager.getLogger(DisarmCLI.class);
     private final PluginRegistry registry;
@@ -262,14 +275,19 @@ public class DisarmCLI implements Runnable{
     /**
      * Main CLI entry point, invoked by PicoCLI once the arguments are parsed.
      * First runs every registered plugin CLI, so that each plugin pushes its parsed options
-     * into the plugin registry. Then, for each specified input path, applies the parsed global options
-     * to GlobalConfig and disarms the file using a new MediaApp instance.
-     * If detect mime mode (-dm) is enabled, the detected mime type is printed and the file is not processed.
-     * Global config storage is released once all inputs are processed.
-     * NOTE! Global options are re-applied for every input, and the config is not reset between inputs.
-     * @throws IllegalArgumentException If any of the specified option values fails config validation.
-     * @throws dev.n0153.app.core.exceptions.DisarmException If file processing fails and the matching
-     * skip option (-su or -sc) isn't enabled.
+     * into the plugin registry. Then, for each input path, applies the parsed global options
+     * to {@link GlobalConfig} and disarms the file using a new {@link MediaApp} instance.
+     * The global config is released once all inputs are processed.
+     * <p>
+     * In detect mime mode ({@code -dm}), the detected MIME type is logged and the file is not
+     * processed. In watchdog mode ({@code -wd}), this method keeps watching the folder of the
+     * first path and doesn't get to any later ones.
+     * <p>
+     * Global options are re-applied for every input, and the config is not reset between inputs.
+     * @throws IllegalArgumentException if a config setter rejects an option value
+     * @throws dev.n0153.app.core.exceptions.DisarmException if processing a file fails and the
+     *         matching skip option ({@code -su} or {@code -sc}) isn't enabled
+     * @throws NullPointerException if no input paths were given
      * @since 0.2
      */
     public void run() {
