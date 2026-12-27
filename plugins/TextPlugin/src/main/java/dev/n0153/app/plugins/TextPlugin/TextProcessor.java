@@ -15,12 +15,29 @@ import java.text.Normalizer;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
+/**
+ * Sanitizes text files. The input is decoded and normalized, zero-length characters, URL schemes,
+ * script tags and control characters are removed, and HTML special characters are escaped. The
+ * result is saved to the output directory as {@code .txt} or in the configured output format.
+ * <p>
+ * The text is held in the shared {@link TextContext}, and each step reads it from there and stores
+ * its result back. The raw input bytes must already be in the context; {@link TextValidator} puts
+ * them there during validation.
+ * @since 0.2
+ */
 public class TextProcessor implements MediaProcessor<TextConfig> {
     private final TextConfig config;
     private final TextContext context;
     private final GlobalConfig globalConfig;
     private static final Logger logger = LogManager.getLogger(TextProcessor.class);
 
+    /**
+     * Creates a processor bound to the given config, context and global config.
+     * @param config the Text plugin's config, supplying sanitization and output settings
+     * @param context the per-file context holding the raw input bytes, the text and the output title
+     * @param globalConfig the global config, supplying the output path and title mode
+     * @since 0.2
+     */
     public TextProcessor(TextConfig config, TextContext context, GlobalConfig globalConfig) {
         this.config = config;
         this.context = context;
@@ -28,7 +45,10 @@ public class TextProcessor implements MediaProcessor<TextConfig> {
     }
 
     /**
-     * Normalises to NFKC form to prevent lookalike character attacks.
+     * Normalizes the text in the context to the configured Unicode form (NFKC by default), then
+     * removes the configured zero-length characters. NFKC folds compatibility characters, such as
+     * fullwidth letters, into their standard forms, so they can't be used to get past the later
+     * steps. It doesn't convert lookalike letters from other alphabets.
      * @since 0.1
      */
     public void normalizeUnicode() {
@@ -40,7 +60,9 @@ public class TextProcessor implements MediaProcessor<TextConfig> {
     }
 
     /**
-     * Escapes HTML special characters, replacing them with safe character entity references.
+     * Escapes HTML special characters in the context's text: {@code &}, {@code <}, {@code >},
+     * {@code "} and {@code '} are replaced with character references. Applies to every format,
+     * including JSON. Text that is already escaped gets escaped again.
      * @since 0.1
      */
     public void escapeHTML() {
@@ -54,7 +76,17 @@ public class TextProcessor implements MediaProcessor<TextConfig> {
     }
 
     /**
-     * Removes control characters, strips dangerous patterns: Script tags, control characters and dangerous URL schemes.
+     * Removes unwanted patterns from the text in the context, in this order:
+     * <ol>
+     *   <li>the configured URL schemes, matched literally</li>
+     *   <li>{@code <script>} tags and their content, unless the file's format is exempt</li>
+     *   <li>characters in the configured control character ranges; the default ranges include
+     *       line breaks and tabs</li>
+     * </ol>
+     * Schemes and script tags are matched case-sensitively in a single pass, and a script tag
+     * is only matched if it is on one line.
+     * @param osTargetPath path to the input file, used to detect its format when a
+     *        script-stripping exemption is set
      * @since 0.1
      */
     public void stripPatterns(Path osTargetPath) {
@@ -82,8 +114,11 @@ public class TextProcessor implements MediaProcessor<TextConfig> {
     }
 
     /**
-     * Saves the sanitised text from runtime state object as a text file.
-     * @throws IOException If fails to write file.
+     * Writes the text in the context to the output directory, using the configured output encoding.
+     * By default the file name is the context's title with {@code .txt} appended. When an output
+     * format is configured, the title's extension is replaced with that format instead. The title
+     * stored in the context is not updated.
+     * @throws IOException if the file can't be written
      * @since 0.1
      */
     public void saveTextData() throws IOException {
@@ -97,6 +132,18 @@ public class TextProcessor implements MediaProcessor<TextConfig> {
         }
     }
 
+    /**
+     * Disarms one text file. Decodes the raw bytes in the context using the configured output
+     * encoding, generates an output title, then normalizes, strips and escapes the text. The
+     * result is saved unless no-save mode ({@code -dst}) is on.
+     * <p>
+     * The content comes from the context, not from {@code osTargetPath}, so the file must have
+     * been validated first.
+     * @param osTargetPath path to the input file, used to detect its format and generate the title
+     * @throws TextProcessingException if the result can't be saved
+     * @throws NullPointerException if the context holds no raw bytes
+     * @since 0.2
+     */
     @Override
     public void process(Path osTargetPath) throws TextProcessingException {
         try {
@@ -120,6 +167,11 @@ public class TextProcessor implements MediaProcessor<TextConfig> {
         }
     }
 
+    /**
+     * Returns the context holding this processor's per-file state.
+     * @return this processor's {@link TextContext}
+     * @since 0.2
+     */
     @Override
     public MediaContext getContext() {
         return context;
