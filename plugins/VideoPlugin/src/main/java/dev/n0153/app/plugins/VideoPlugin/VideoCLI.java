@@ -6,6 +6,22 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import picocli.CommandLine;
 
+/**
+ * PicoCLI options for the Video plugin. Main adds this class to {@link DisarmCLI} as
+ * both a mixin and the {@code video} subcommand whenever the Video plugin is loaded,
+ * whatever the input file types are. Each option that is set overrides the matching
+ * value in this plugin's {@link VideoConfig}.
+ * <p>
+ * Covers validation ceilings (duration, dimensions, frame rate, and file size, video
+ * bitrate, audio bitrate and audio sampling rate per format), output settings (video and
+ * audio codec, bitrates, frame rate, audio sampling rate, channels, format), the codec
+ * that replaces AV1, a fallback bitrate for Vorbis audio, and a benchmark-only mode that
+ * deletes the result.
+ * <p>
+ * Numeric options apply only when greater than {@code 0}, and boolean options
+ * only when passed, so options that aren't given leave the config defaults unchanged.
+ * @since 0.2
+ */
 @CommandLine.Command(name = "video", description = "Video Processing Plugin.")
 public class VideoCLI implements Runnable {
     private static final Logger logger = LogManager.getLogger(VideoCLI.class);
@@ -13,11 +29,22 @@ public class VideoCLI implements Runnable {
     private final VideoConfig config = new VideoConfig();
     private final PluginRegistry registry;
 
+    /**
+     * Creates the Video CLI with a fresh {@link VideoConfig} and registers that
+     * config under the {@code "video"} file type, so the registry holds a default
+     * config before any options are applied.
+     * @param registry the plugin registry that holds the Video plugin's config
+     * @since 0.2
+     */
     public VideoCLI(PluginRegistry registry) {
         this.registry = registry;
         registry.updateConfig("video", config);
     }
 
+    /**
+     * The parent {@link DisarmCLI} command, injected by PicoCLI.
+     * @since 0.2
+     */
     @CommandLine.ParentCommand
     DisarmCLI inputPath;
 
@@ -192,6 +219,29 @@ public class VideoCLI implements Runnable {
                    video dummy""")
     private boolean videoDummyDebugTriggered;
 
+    /**
+     * Applies the parsed options to this plugin's {@link VideoConfig}, then
+     * re-registers that config under the {@code "video"} file type.
+     * Options that weren't passed (numeric values of {@code 0} or less, booleans
+     * left {@code false}, {@code null} strings) are skipped. Empty {@code -tvc} and
+     * {@code -tacv} values are skipped too.
+     * <p>
+     * {@code -mvsff}, {@code -mvbr}, {@code -mabrfv} and {@code -masr} take a
+     * {@code format:value} pair and set the ceiling for that format only. The format is
+     * case-insensitive and must be {@code mp4}, {@code matroska}, {@code webm} or
+     * {@code mov}; any other format is ignored without an error.
+     * <p>
+     * {@code -mvsff} and the per-format size options ({@code -mp4fs}, {@code -matroskafs},
+     * {@code -webmfs}, {@code -movfs}) set separate ceilings that are both enforced, so the
+     * lower one applies.
+     * <p>
+     * Codec names passed to {@code -tvc} and {@code -tacv} are not checked here. An
+     * unsupported codec only fails during encoding.
+     * @throws IllegalArgumentException if a {@code format:value} pair is malformed, or a config
+     *         setter rejects a value, for example an unsupported output format or AV1
+     *         replacement codec, or a Vorbis fallback bitrate above 500,000
+     * @since 0.2
+     */
     @Override
     public void run() {
         if (maxVideoDuration > 0) {
